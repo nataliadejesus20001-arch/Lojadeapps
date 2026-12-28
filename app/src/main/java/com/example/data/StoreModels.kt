@@ -66,6 +66,7 @@ data class StoreApp(
     val ratingAvg: Double = 0.0,
     val reviewsCount: Long = 0L,
     val tags: List<String> = emptyList(),
+    val screenshots: List<String> = emptyList(),
     val whatsNew: String = "",
     val approvalStatus: String = "APROVADO",
     val createdBy: String = "",
@@ -141,6 +142,35 @@ data class LibraryEntry(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class WishlistEntry(
+    @DocumentId val id: String = "",
+    val appId: String = "",
+    val appTitle: String = "",
+    val developer: String = "",
+    val category: String = AppCategory.FERRAMENTAS.code,
+    val iconKey: String = "apps",
+    val iconColorHex: Long = 0xFF01875FL,
+    val iconUrl: String = "",
+    val priceText: String = "Grátis",
+    @ServerTimestamp val addedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AppReport(
+    @DocumentId val id: String = "",
+    val appId: String = "",
+    val appTitle: String = "",
+    val reporterId: String = "",
+    val reporterEmail: String = "",
+    val reason: String = "",
+    val details: String = "",
+    val status: String = "ABERTA",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
@@ -168,6 +198,7 @@ data class AppFormDraft(
     val published: Boolean = true,
     val priceText: String = "Grátis",
     val tagsText: String = "",
+    val screenshotsText: String = "",
     val whatsNew: String = "Lançamento inicial na Nexo Store."
 )
 

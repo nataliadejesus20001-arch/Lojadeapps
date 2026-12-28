@@ -285,3 +285,50 @@ test("Active developer can submit pending unpublished apps only", async () => {
   await assertSucceeds(devDb.collection("apps").doc("dev-app-ok").set(pendingPayload));
 });
 
+test("Wishlist is strictly private per user", async () => {
+  const userDb = testEnv.authenticatedContext(USER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    userDb.collection("users").doc(USER_UID).collection("wishlist").doc("pub-app").set({
+      appId: "pub-app",
+      appTitle: "Aurora Finanças",
+      developer: "Aurora Lab",
+      category: "FINANCAS",
+      iconKey: "finance",
+      iconColorHex: 0xff01875f,
+      iconUrl: "",
+      priceText: "Grátis",
+      addedAt: now,
+    })
+  );
+  await assertFails(otherDb.collection("users").doc(USER_UID).collection("wishlist").get());
+});
+
+test("Signed-in user can create app report but only admin can read or delete reports", async () => {
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const userDb = testEnv.authenticatedContext(USER_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    userDb.collection("reports").doc("rep-1").set({
+      appId: "pub-app",
+      appTitle: "App Suspeito",
+      reporterId: USER_UID,
+      reporterEmail: "lucas@example.com",
+      reason: "Conteúdo impróprio",
+      details: "Descrição enganosa.",
+      status: "ABERTA",
+      createdAt: now,
+    })
+  );
+  await assertFails(userDb.collection("reports").get());
+  await assertSucceeds(adminDb.collection("reports").get());
+  await assertSucceeds(adminDb.collection("reports").doc("rep-1").update({ status: "RESOLVIDA" }));
+  await assertSucceeds(adminDb.collection("reports").doc("rep-1").delete());
+});
+
+

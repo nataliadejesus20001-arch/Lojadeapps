@@ -32,10 +32,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -64,6 +66,8 @@ fun SearchScreen(
     downloadProgress: Map<String, Float>,
     onQueryChange: (String) -> Unit,
     onSubmitQuery: (String) -> Unit,
+    onRemoveRecentSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
     onOpenCategory: (AppCategory) -> Unit,
     onAppClick: (StoreApp) -> Unit,
     onInstallOrOpen: (StoreApp, Boolean) -> Unit,
@@ -152,34 +156,59 @@ fun SearchScreen(
         ) {
             if (query.isBlank()) {
                 item {
-                    Text(
-                        text = "Buscas recentes",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(recentSearches) { term ->
-                            AssistChip(
-                                onClick = {
-                                    onQueryChange(term)
-                                    onSubmitQuery(term)
-                                },
-                                label = { Text(term) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.History,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                    if (recentSearches.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Buscas recentes",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            TextButton(
+                                onClick = onClearRecentSearches,
+                                modifier = Modifier.testTag("search_clear_history_button")
+                            ) {
+                                Text("Limpar histórico")
+                            }
                         }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(recentSearches, key = { "recent_$it" }) { term ->
+                                AssistChip(
+                                    onClick = {
+                                        onQueryChange(term)
+                                        onSubmitQuery(term)
+                                    },
+                                    label = { Text(term) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.History,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Remover $term",
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .size(18.dp)
+                                                .clickable { onRemoveRecentSearch(term) }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                     }
-                    Spacer(Modifier.height(14.dp))
                     Text(
                         text = "Categorias",
                         style = MaterialTheme.typography.titleMedium,

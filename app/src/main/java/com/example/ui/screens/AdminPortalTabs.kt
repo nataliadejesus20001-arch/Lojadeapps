@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Verified
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppCategory
+import com.example.data.AppReport
 import com.example.data.DeveloperAccount
 import com.example.data.DeveloperStatus
 import com.example.data.StoreApp
@@ -358,6 +361,126 @@ fun AdminStoreSettingsCard(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text("Salvar taxa e instruções")
+            }
+        }
+    }
+}
+
+@Composable
+fun AdminReportCard(
+    report: AppReport,
+    isMutating: Boolean,
+    onResolve: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val isResolved = report.status == "RESOLVIDA"
+    val (bg, fg) = if (isResolved) {
+        VerifiedEmerald.copy(alpha = 0.14f) to VerifiedEmerald
+    } else {
+        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(
+            1.dp,
+            if (isResolved) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            else MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_report_${report.id}")
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Flag,
+                        contentDescription = null,
+                        tint = if (isResolved) VerifiedEmerald else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = report.appTitle.ifBlank { report.appId },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(shape = RoundedCornerShape(8.dp), color = bg) {
+                    Text(
+                        text = if (isResolved) "Resolvida" else "Aberta",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = fg,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "Motivo: ${report.reason}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            if (report.details.isNotBlank()) {
+                Text(
+                    text = report.details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (report.reporterEmail.isNotBlank()) {
+                Text(
+                    text = "Enviada por: ${report.reporterEmail}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!isResolved) {
+                    Button(
+                        onClick = onResolve,
+                        enabled = !isMutating,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_resolve_report_${report.id}")
+                    ) {
+                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Marcar resolvida")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onDelete,
+                    enabled = !isMutating,
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .weight(if (isResolved) 1f else 0.7f)
+                        .testTag("admin_delete_report_${report.id}")
+                ) {
+                    Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Excluir")
+                }
             }
         }
     }

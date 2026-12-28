@@ -329,6 +329,10 @@ class StoreRepository(
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .take(8)
+        val screenshots = draft.screenshotsText.split("\n", ",")
+            .map { it.trim() }
+            .filter { it.startsWith("https://") || it.startsWith("http://") }
+            .take(5)
 
         if (title.isBlank() || title.length > 60) {
             return Result.failure(IllegalArgumentException("Informe um título válido (1 a 60 caracteres)."))
@@ -386,6 +390,7 @@ class StoreRepository(
                 "published" to draft.published,
                 "priceText" to priceText.take(30),
                 "tags" to tags,
+                "screenshots" to screenshots,
                 "whatsNew" to draft.whatsNew.trim().take(500),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -706,6 +711,10 @@ class StoreRepository(
         val sizeMb = draft.sizeMbText.replace(",", ".").toDoubleOrNull() ?: 0.0
         val priceText = draft.priceText.trim().ifBlank { "Grátis" }
         val tags = draft.tagsText.split(",").map { it.trim() }.filter { it.isNotBlank() }.take(8)
+        val screenshots = draft.screenshotsText.split("\n", ",")
+            .map { it.trim() }
+            .filter { it.startsWith("https://") || it.startsWith("http://") }
+            .take(5)
 
         if (title.isBlank() || title.length > 60) {
             return Result.failure(IllegalArgumentException("Informe um título válido (1 a 60 caracteres)."))
@@ -760,6 +769,7 @@ class StoreRepository(
                         "approvalStatus" to "PENDENTE",
                         "priceText" to priceText.take(30),
                         "tags" to tags,
+                        "screenshots" to screenshots,
                         "whatsNew" to draft.whatsNew.trim().take(500),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -790,6 +800,7 @@ class StoreRepository(
                         "ratingAvg" to 0.0,
                         "reviewsCount" to 0L,
                         "tags" to tags,
+                        "screenshots" to screenshots,
                         "whatsNew" to draft.whatsNew.trim().take(500),
                         "createdBy" to uid,
                         "createdAt" to FieldValue.serverTimestamp(),
@@ -865,6 +876,134 @@ class StoreRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "apps")
+            Result.failure(e)
+        }
+    }
+
+    // ---- WISHLIST & REPORTS ----
+
+    fun observeWishlist(userId: String): Flow<List<WishlistEntry>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "Usuário autenticado divergente." }
+        emitAll(
+            db.collection("users").document(userId).collection("wishlist")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(WishlistEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.addedAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun setWishlistState(app: StoreApp, saved: Boolean): Result<Unit> {
+        val uid = try {
+            requireUserId()
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        val ref = db.collection("users").document(uid).collection("wishlist").document(app.id)
+        return try {
+            if (saved) {
+                ref.set(
+                    mapOf(
+                        "appId" to app.id,
+                        "appTitle" to app.title.take(60),
+                        "developer" to app.developer.take(60),
+                        "category" to AppCategory.fromCode(app.category).code,
+                        "iconKey" to app.iconKey.take(40).ifBlank { "apps" },
+                        "iconColorHex" to app.iconColorHex,
+                        "iconUrl" to app.iconUrl.take(500),
+                        "priceText" to app.priceText.take(30).ifBlank { "Grátis" },
+                        "addedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.delete().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, if (saved) OperationType.WRITE else OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitAppReport(app: StoreApp, reason: String, details: String): Result<Unit> {
+        val user = auth.currentUser
+            ?: return Result.failure(IllegalStateException("Entre com sua conta Google para enviar denúncia."))
+        val cleanReason = reason.trim().take(80)
+        if (cleanReason.length < 2) {
+            return Result.failure(IllegalArgumentException("Escolha um motivo para a sinalização."))
+        }
+        val reportId = "rep-${System.currentTimeMillis()}-${user.uid.take(6)}"
+        val ref = db.collection("reports").document(reportId)
+        return try {
+            ref.set(
+                mapOf(
+                    "appId" to app.id,
+                    "appTitle" to app.title.take(60),
+                    "reporterId" to user.uid,
+                    "reporterEmail" to user.email.orEmpty().take(120),
+                    "reason" to cleanReason,
+                    "details" to details.trim().take(600),
+                    "status" to "ABERTA",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeReports(): Flow<List<AppReport>> =
+        db.collection("reports")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(AppReport::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                emit(emptyList())
+            }
+
+    suspend fun resolveReportAsAdmin(reportId: String): Result<Unit> {
+        return try {
+            requireUserId()
+            db.collection("reports").document(reportId).update("status", "RESOLVIDA").await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "reports/$reportId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteReportAsAdmin(reportId: String): Result<Unit> {
+        return try {
+            requireUserId()
+            db.collection("reports").document(reportId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "reports/$reportId")
             Result.failure(e)
         }
     }

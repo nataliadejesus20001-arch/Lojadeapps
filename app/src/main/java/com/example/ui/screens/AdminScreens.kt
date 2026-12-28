@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -84,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AgeRating
 import com.example.data.AppCategory
 import com.example.data.AppFormDraft
+import com.example.data.AppReport
 import com.example.data.DeveloperAccount
 import com.example.data.DeveloperStatus
 import com.example.data.StoreApp
@@ -128,6 +131,7 @@ private val iconKeyChoices = listOf(
 fun AdminDashboardScreen(
     catalogState: UiState<List<StoreApp>>,
     developerAccounts: List<DeveloperAccount>,
+    reports: List<AppReport> = emptyList(),
     storeSettings: StoreSettings,
     isMutating: Boolean,
     ownerEmail: String,
@@ -141,14 +145,30 @@ fun AdminDashboardScreen(
     onApproveApp: (StoreApp) -> Unit,
     onRejectApp: (StoreApp) -> Unit,
     onUpdateDeveloperStatus: (String, DeveloperStatus) -> Unit,
+    onResolveReport: (String) -> Unit = {},
+    onDeleteReport: (String) -> Unit = {},
     onSaveStoreSettings: (StoreSettings) -> Unit,
     onClearLegacyGitHubLinks: (List<StoreApp>) -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var section by remember { mutableStateOf(AdminSection.CATALOG) }
     var filter by remember { mutableStateOf(AdminFilter.ALL) }
     var search by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<StoreApp?>(null) }
+
+    val handleAdminBack: () -> Unit = {
+        when {
+            search.isNotBlank() -> search = ""
+            filter != AdminFilter.ALL -> filter = AdminFilter.ALL
+            section != AdminSection.CATALOG -> section = AdminSection.CATALOG
+            else -> onBack()
+        }
+    }
+
+    BackHandler(enabled = section != AdminSection.CATALOG || search.isNotBlank() || filter != AdminFilter.ALL) {
+        handleAdminBack()
+    }
 
     val apps = (catalogState as? UiState.Success)?.data.orEmpty()
     val legacyGitHubCount = remember(apps) {
@@ -160,7 +180,10 @@ fun AdminDashboardScreen(
     val pendingDevCount = remember(developerAccounts) {
         developerAccounts.count { it.status == DeveloperStatus.AWAITING_APPROVAL.code }
     }
-    val totalPending = pendingReviewApps.count { it.approvalStatus == "PENDENTE" } + pendingDevCount
+    val openReportsCount = remember(reports) {
+        reports.count { it.status == "ABERTA" }
+    }
+    val totalPending = pendingReviewApps.count { it.approvalStatus == "PENDENTE" } + pendingDevCount + openReportsCount
     val publishedCount = apps.count { it.published }
     val totalDownloads = apps.sumOf { it.downloadsCount }
     val avgRating = remember(apps) {
@@ -197,6 +220,17 @@ fun AdminDashboardScreen(
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = handleAdminBack,
+                            modifier = Modifier.testTag("admin_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Voltar",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
@@ -457,6 +491,31 @@ fun AdminDashboardScreen(
                         )
                     }
                 }
+
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Denúncias e sinalizações",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                if (reports.isEmpty()) {
+                    item {
+                        EmptyApprovalsSectionHint(
+                            title = "Nenhuma denúncia recebida",
+                            subtitle = "Quando usuários sinalizarem um aplicativo como impróprio, ele aparecerá aqui."
+                        )
+                    }
+                } else {
+                    items(reports, key = { "report_${it.id}" }) { report ->
+                        AdminReportCard(
+                            report = report,
+                            isMutating = isMutating,
+                            onResolve = { onResolveReport(report.id) },
+                            onDelete = { onDeleteReport(report.id) }
+                        )
+                    }
+                }
             }
 
             AdminSection.SETTINGS -> {
@@ -651,7 +710,27 @@ fun AdminAppEditorScreen(
     var isImportingApk by remember { mutableStateOf(false) }
     var apkImportMessage by remember { mutableStateOf<String?>(null) }
     var apkImportError by remember { mutableStateOf<String?>(null) }
+    var isImportingIcon by remember { mutableStateOf(false) }
+    var iconImportError by remember { mutableStateOf<String?>(null) }
     val isEditing = !draft.id.isNullOrBlank()
+
+    val iconPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            isImportingIcon = true
+            iconImportError = null
+            scope.launch {
+                val res = DownloadHelper.importLocalIcon(context, uri)
+                isImportingIcon = false
+                res.onSuccess { localRef ->
+                    draft = draft.copy(iconUrl = localRef)
+                }.onFailure { err ->
+                    iconImportError = err.message ?: "Não foi possível importar a imagem."
+                }
+            }
+        }
+    }
 
     val apkPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -1026,13 +1105,99 @@ fun AdminAppEditorScreen(
                     )
                 }
             }
-            OutlinedTextField(
-                value = draft.iconUrl,
-                onValueChange = { if (it.length <= 500) draft = draft.copy(iconUrl = it) },
-                label = { Text("URL da imagem do ícone (opcional)") },
-                placeholder = { Text("https://exemplo.com/icone.png") },
-                singleLine = true,
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Imagem do ícone (opcional)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val hasLocalIcon = DownloadHelper.isLocalImageRef(draft.iconUrl)
+                    if (hasLocalIcon) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppIconBadge(
+                                iconKey = draft.iconKey,
+                                iconColorHex = draft.iconColorHex,
+                                iconUrl = draft.iconUrl,
+                                contentDescription = "Ícone selecionado",
+                                size = 44.dp,
+                                cornerRadius = 10.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Imagem selecionada da galeria",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VerifiedEmerald,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { draft = draft.copy(iconUrl = "") },
+                                modifier = Modifier.testTag("editor_clear_icon_button")
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remover ícone da galeria")
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            iconPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !isImportingIcon && !isSaving,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("editor_pick_icon_button")
+                    ) {
+                        if (isImportingIcon) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Importando ícone...")
+                        } else {
+                            Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (hasLocalIcon) "Trocar ícone da galeria" else "Escolher ícone da galeria")
+                        }
+                    }
+                    iconImportError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    OutlinedTextField(
+                        value = if (hasLocalIcon) "" else draft.iconUrl,
+                        onValueChange = { if (it.length <= 500) draft = draft.copy(iconUrl = it) },
+                        label = { Text("Ou URL HTTPS do ícone") },
+                        placeholder = { Text("https://exemplo.com/icone.png") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = draft.screenshotsText,
+                onValueChange = { if (it.length <= 2500) draft = draft.copy(screenshotsText = it) },
+                label = { Text("Capturas de tela (URLs HTTPS, 1 por linha, até 5)") },
+                placeholder = { Text("https://exemplo.com/print1.png\nhttps://exemplo.com/print2.png") },
+                minLines = 2,
+                maxLines = 5,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("editor_screenshots_input")
             )
             OutlinedTextField(
                 value = draft.tagsText,

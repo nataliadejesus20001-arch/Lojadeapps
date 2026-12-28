@@ -20,8 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Payments
@@ -40,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +80,8 @@ fun DeveloperPortalScreen(
     onCreateNewApp: () -> Unit,
     onEditApp: (StoreApp) -> Unit,
     onOpenAppDetail: (StoreApp) -> Unit,
+    onCopyPaymentInstructions: () -> Unit = {},
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val devStatus = developerAccount?.let { DeveloperStatus.fromCode(it.status) }
@@ -92,9 +99,20 @@ fun DeveloperPortalScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(start = 6.dp, end = 18.dp, top = 14.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("publish_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Voltar",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -165,7 +183,10 @@ fun DeveloperPortalScreen(
         } else {
             // Fee info card shown for guests, applicants, pending, and suspended devs
             item {
-                LifetimeFeeCard(settings = storeSettings)
+                LifetimeFeeCard(
+                    settings = storeSettings,
+                    onCopied = onCopyPaymentInstructions
+                )
             }
 
             when {
@@ -272,7 +293,11 @@ fun DeveloperPortalScreen(
 }
 
 @Composable
-private fun LifetimeFeeCard(settings: StoreSettings) {
+private fun LifetimeFeeCard(
+    settings: StoreSettings,
+    onCopied: () -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -347,6 +372,23 @@ private fun LifetimeFeeCard(settings: StoreSettings) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (settings.paymentInstructions.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(settings.paymentInstructions))
+                                onCopied()
+                            },
+                            modifier = Modifier.testTag("dev_copy_payment_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copiar instruções / Pix")
+                        }
+                    }
                 }
             }
         }

@@ -27,11 +27,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Star
@@ -104,12 +109,15 @@ fun AppDetailScreen(
     reviewsState: UiState<List<AppReview>>,
     downloadProgress: Float?,
     downloadStatusText: String? = null,
+    isWishlisted: Boolean = false,
     currentUserId: String?,
     isAdmin: Boolean,
     isMutating: Boolean,
     onInstallClick: () -> Unit,
     onOpenClick: () -> Unit,
     onRemoveFromLibrary: () -> Unit,
+    onToggleWishlist: () -> Unit = {},
+    onReportApp: (String, String) -> Unit = { _, _ -> },
     onSubmitReview: (Int, String) -> Unit,
     onDeleteReview: (AppReview) -> Unit,
     onRequestSignIn: (String) -> Unit,
@@ -121,6 +129,7 @@ fun AppDetailScreen(
     val context = LocalContext.current
     var showFullDescription by remember { mutableStateOf(false) }
     var showReviewSheet by remember { mutableStateOf(false) }
+    var showReportSheet by remember { mutableStateOf(false) }
     var pendingStars by remember { mutableIntStateOf(5) }
 
     val reviews = (reviewsState as? UiState.Success)?.data.orEmpty()
@@ -161,6 +170,16 @@ fun AppDetailScreen(
                 }
             },
             actions = {
+                IconButton(
+                    onClick = onToggleWishlist,
+                    modifier = Modifier.testTag("detail_wishlist_button")
+                ) {
+                    Icon(
+                        imageVector = if (isWishlisted) Icons.Rounded.BookmarkAdded else Icons.Outlined.BookmarkAdd,
+                        contentDescription = if (isWishlisted) "Remover da Lista de Desejos" else "Salvar na Lista de Desejos",
+                        tint = if (isWishlisted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 if (isAdmin) {
                     IconButton(
                         onClick = onAdminEditClick,
@@ -460,12 +479,34 @@ fun AppDetailScreen(
 
             // Screenshots / Editorial Preview Carousel
             item {
+                val realShots = remember(app.screenshots) {
+                    app.screenshots.filter { it.startsWith("https://") || it.startsWith("http://") }
+                }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(3) { idx ->
-                        AppPreviewCard(app = app, slideIndex = idx)
+                    if (realShots.isNotEmpty()) {
+                        items(realShots) { url ->
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                tonalElevation = 1.dp,
+                                modifier = Modifier
+                                    .width(236.dp)
+                                    .height(148.dp)
+                            ) {
+                                AsyncImage(
+                                    model = url,
+                                    contentDescription = "Captura de tela de ${app.title}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    } else {
+                        items(3) { idx ->
+                            AppPreviewCard(app = app, slideIndex = idx)
+                        }
                     }
                 }
             }
@@ -527,6 +568,82 @@ fun AppDetailScreen(
                                     label = { Text(tag, style = MaterialTheme.typography.labelSmall) }
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            item { HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp)) }
+
+            // Data Safety Card (Play Store authentic section)
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Shield,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Segurança dos dados",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "Downloads diretos ficam dentro da Nexo Store com verificação de origem cadastrada pelo desenvolvedor ou administrador.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = VerifiedEmerald,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Conexão protegida por HTTPS • Pacote: ${app.packageName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                if (currentUserId.isNullOrBlank()) {
+                                    onRequestSignIn("Entre com sua conta Google para sinalizar um aplicativo.")
+                                } else {
+                                    showReportSheet = true
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("detail_report_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Flag,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Sinalizar como impróprio",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -698,6 +815,104 @@ fun AppDetailScreen(
                 showReviewSheet = false
             }
         )
+    }
+
+    if (showReportSheet) {
+        ReportAppBottomSheet(
+            appTitle = app.title,
+            isSaving = isMutating,
+            onDismiss = { showReportSheet = false },
+            onSubmit = { reason, details ->
+                onReportApp(reason, details)
+                showReportSheet = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ReportAppBottomSheet(
+    appTitle: String,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (String, String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val reasons = listOf(
+        "Link ou APK quebrado",
+        "Conteúdo impróprio",
+        "Descrição enganosa",
+        "Suspeita de spam ou golpe",
+        "Outro motivo"
+    )
+    var selectedReason by remember { mutableStateOf(reasons.first()) }
+    var details by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Sinalizar $appTitle",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Text(
+                text = "Escolha o motivo para o administrador revisar este aplicativo:",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                reasons.forEach { reason ->
+                    val selected = selectedReason == reason
+                    AssistChip(
+                        onClick = { selectedReason = reason },
+                        label = { Text(reason) },
+                        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = details,
+                onValueChange = { if (it.length <= 600) details = it },
+                label = { Text("Detalhes adicionais (opcional)") },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("report_details_input")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Cancelar")
+                }
+                Button(
+                    onClick = { onSubmit(selectedReason, details) },
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("submit_report_button")
+                ) {
+                    Text("Enviar sinalização")
+                }
+            }
+        }
     }
 }
 

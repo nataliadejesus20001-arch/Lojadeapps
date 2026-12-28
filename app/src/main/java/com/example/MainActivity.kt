@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -65,6 +66,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -188,6 +190,8 @@ private fun StoreShell(
     val backStack by viewModel.backStack.collectAsStateWithLifecycle()
     val catalogState by viewModel.catalogState.collectAsStateWithLifecycle()
     val libraryState by viewModel.libraryState.collectAsStateWithLifecycle()
+    val wishlistEntries by viewModel.wishlistState.collectAsStateWithLifecycle()
+    val reports by viewModel.reportsState.collectAsStateWithLifecycle()
     val activeReviewsState by viewModel.activeReviewsState.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
@@ -226,6 +230,13 @@ private fun StoreShell(
         ?: user?.email?.substringBefore("@")
         ?: "Visitante"
     val userPhotoUrl = user?.photoUrl?.toString()
+
+    BackHandler(
+        enabled = currentDestination is StoreDestination.Home &&
+            (selectedTab != StoreTab.APPS || selectedAppsCategory != null)
+    ) {
+        viewModel.navigateBackFromHome()
+    }
 
     val tabs = remember(isAdmin) {
         if (isAdmin) listOf(StoreTab.GAMES, StoreTab.APPS, StoreTab.LIBRARY, StoreTab.ADMIN)
@@ -325,7 +336,8 @@ private fun StoreShell(
                                             }
                                         },
                                         onSeedCatalog = { viewModel.seedInitialCatalog() },
-                                        onOpenAdminPanel = { viewModel.selectTab(StoreTab.ADMIN) }
+                                        onOpenAdminPanel = { viewModel.selectTab(StoreTab.ADMIN) },
+                                        onBack = { viewModel.navigateBackFromHome() }
                                     )
 
                                     StoreTab.APPS -> StoreHomeScreen(
@@ -360,6 +372,7 @@ private fun StoreShell(
 
                                     StoreTab.LIBRARY -> LibraryScreen(
                                         libraryState = libraryState,
+                                        wishlistEntries = wishlistEntries,
                                         catalogApps = catalogApps,
                                         downloadProgress = downloadProgress,
                                         isSignedIn = isSignedIn,
@@ -373,7 +386,11 @@ private fun StoreShell(
                                             viewModel.openInstalledApp(context, it.appTitle, it.downloadUrl)
                                         },
                                         onUpdateApp = { viewModel.installOrDownloadApp(context, it) },
-                                        onRemoveEntry = { viewModel.removeFromLibrary(it.appId, it.appTitle) }
+                                        onUpdateAllApps = { viewModel.updateAllApps(context, it) },
+                                        onRemoveEntry = { viewModel.removeFromLibrary(it.appId, it.appTitle) },
+                                        onInstallWishlistApp = { viewModel.installOrDownloadApp(context, it) },
+                                        onRemoveWishlist = { viewModel.toggleWishlist(it) },
+                                        onBack = { viewModel.navigateBackFromHome() }
                                     )
 
                                     StoreTab.PUBLISH -> DeveloperPortalScreen(
@@ -392,12 +409,19 @@ private fun StoreShell(
                                         },
                                         onCreateNewApp = { viewModel.openDeveloperEditor(null) },
                                         onEditApp = { viewModel.openDeveloperEditor(it) },
-                                        onOpenAppDetail = { viewModel.openAppDetail(it.id) }
+                                        onOpenAppDetail = { viewModel.openAppDetail(it.id) },
+                                        onCopyPaymentInstructions = {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Instruções de pagamento copiadas!")
+                                            }
+                                        },
+                                        onBack = { viewModel.navigateBackFromHome() }
                                     )
 
                                     StoreTab.ADMIN -> AdminDashboardScreen(
                                         catalogState = catalogState,
                                         developerAccounts = allDeveloperAccounts,
+                                        reports = reports,
                                         storeSettings = storeSettings,
                                         isMutating = isMutating,
                                         ownerEmail = user?.email.orEmpty(),
@@ -413,8 +437,11 @@ private fun StoreShell(
                                         onUpdateDeveloperStatus = { uid, status ->
                                             viewModel.updateDeveloperStatus(uid, status)
                                         },
+                                        onResolveReport = { viewModel.resolveReport(it) },
+                                        onDeleteReport = { viewModel.deleteReport(it) },
                                         onSaveStoreSettings = { viewModel.saveStoreSettings(it) },
-                                        onClearLegacyGitHubLinks = { viewModel.clearLegacyGitHubLinks(it) }
+                                        onClearLegacyGitHubLinks = { viewModel.clearLegacyGitHubLinks(it) },
+                                        onBack = { viewModel.navigateBackFromHome() }
                                     )
                                 }
                             }
@@ -427,6 +454,8 @@ private fun StoreShell(
                                 downloadProgress = downloadProgress,
                                 onQueryChange = { viewModel.setSearchQuery(it) },
                                 onSubmitQuery = { viewModel.saveRecentSearch(it) },
+                                onRemoveRecentSearch = { viewModel.removeRecentSearch(it) },
+                                onClearRecentSearches = { viewModel.clearRecentSearches() },
                                 onOpenCategory = { viewModel.openCategory(it) },
                                 onAppClick = { viewModel.openAppDetail(it.id) },
                                 onInstallOrOpen = { app, isInstalled ->
@@ -468,6 +497,7 @@ private fun StoreShell(
                                         reviewsState = activeReviewsState,
                                         downloadProgress = downloadProgress[app.id],
                                         downloadStatusText = downloadStatus[app.id],
+                                        isWishlisted = wishlistEntries.any { it.appId == app.id },
                                         currentUserId = user?.uid,
                                         isAdmin = isAdmin,
                                         isMutating = isMutating,
@@ -477,6 +507,10 @@ private fun StoreShell(
                                         },
                                         onRemoveFromLibrary = {
                                             viewModel.removeFromLibrary(app.id, app.title)
+                                        },
+                                        onToggleWishlist = { viewModel.toggleWishlist(app) },
+                                        onReportApp = { reason, details ->
+                                            viewModel.submitAppReport(app, reason, details)
                                         },
                                         onSubmitReview = { rating, comment ->
                                             viewModel.submitReview(app, rating, comment)

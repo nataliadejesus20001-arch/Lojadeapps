@@ -30,6 +30,7 @@
         "ratingAvg": { "type": "number" },
         "reviewsCount": { "type": "integer" },
         "tags": { "type": "array" },
+        "screenshots": { "type": "array" },
         "whatsNew": { "type": "string" },
         "approvalStatus": { "type": "string", "enum": ["PENDENTE", "APROVADO", "REJEITADO"] },
         "createdBy": { "type": "string" },
@@ -112,6 +113,39 @@
         "iconKey", "iconColorHex", "status", "downloadedAt", "updatedAt"
       ]
     },
+    "WishlistEntry": {
+      "title": "WishlistEntry",
+      "description": "Aplicativo salvo na lista de desejos privada do usuário.",
+      "type": "object",
+      "properties": {
+        "appId": { "type": "string" },
+        "appTitle": { "type": "string" },
+        "developer": { "type": "string" },
+        "category": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "iconColorHex": { "type": "integer" },
+        "iconUrl": { "type": "string" },
+        "priceText": { "type": "string" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appId", "appTitle", "developer", "category", "iconKey", "iconColorHex", "priceText", "addedAt"]
+    },
+    "AppReport": {
+      "title": "AppReport",
+      "description": "Denúncia/sinalização de aplicativo enviada para moderação do administrador.",
+      "type": "object",
+      "properties": {
+        "appId": { "type": "string" },
+        "appTitle": { "type": "string" },
+        "reporterId": { "type": "string" },
+        "reporterEmail": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["ABERTA", "RESOLVIDA"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appId", "appTitle", "reporterId", "reason", "status", "createdAt"]
+    },
     "AdminMarker": {
       "title": "AdminMarker",
       "description": "Marcador de privilégio administrativo.",
@@ -141,6 +175,14 @@
     "/users/{userId}/library/{appId}": {
       "schema": { "$ref": "#/entities/LibraryEntry" },
       "description": "Biblioteca privada de downloads de cada usuário."
+    },
+    "/users/{userId}/wishlist/{appId}": {
+      "schema": { "$ref": "#/entities/WishlistEntry" },
+      "description": "Lista de desejos privada de cada usuário."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AppReport" },
+      "description": "Denúncias enviadas por usuários e moderadas pelo administrador."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

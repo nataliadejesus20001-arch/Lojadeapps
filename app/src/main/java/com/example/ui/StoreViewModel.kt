@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppCategory
 import com.example.data.AppFormDraft
+import com.example.data.AppReport
 import com.example.data.AppReview
 import com.example.data.DeveloperAccount
 import com.example.data.DeveloperStatus
@@ -15,6 +16,7 @@ import com.example.data.StoreApp
 import com.example.data.StoreRepository
 import com.example.data.StoreSettings
 import com.example.data.UiState
+import com.example.data.WishlistEntry
 import com.example.data.formatSizeMb
 import com.example.data.friendlyFirestoreMessage
 import com.example.util.DownloadHelper
@@ -77,6 +79,8 @@ class StoreViewModel(
     private val _selectedTab = MutableStateFlow(StoreTab.APPS)
     val selectedTab: StateFlow<StoreTab> = _selectedTab.asStateFlow()
 
+    private val _tabBackStack = MutableStateFlow<List<StoreTab>>(listOf(StoreTab.APPS))
+
     private val _backStack = MutableStateFlow<List<StoreDestination>>(listOf(StoreDestination.Home))
     val backStack: StateFlow<List<StoreDestination>> = _backStack.asStateFlow()
 
@@ -102,6 +106,7 @@ class StoreViewModel(
     val activeAppDialog: StateFlow<AppDownloadDialogState?> = _activeAppDialog.asStateFlow()
 
     private val _guestLibrary = MutableStateFlow<List<LibraryEntry>>(emptyList())
+    private val _guestWishlist = MutableStateFlow<List<WishlistEntry>>(emptyList())
 
     private val _isMutating = MutableStateFlow(false)
     val isMutating: StateFlow<Boolean> = _isMutating.asStateFlow()
@@ -261,11 +266,58 @@ class StoreViewModel(
         initialValue = emptyList()
     )
 
+    val wishlistState: StateFlow<List<WishlistEntry>> = if (currentUserId.isNullOrBlank()) {
+        _guestWishlist.asStateFlow()
+    } else {
+        repository.observeWishlist(currentUserId)
+            .catch { emit(emptyList()) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = emptyList()
+            )
+    }
+
+    val reportsState: StateFlow<List<AppReport>> = if (!isAdmin || currentUserId.isNullOrBlank()) {
+        flowOf(emptyList())
+    } else {
+        repository.observeReports()
+            .catch { emit(emptyList()) }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = emptyList()
+    )
+
     fun selectTab(tab: StoreTab) {
         if (tab == StoreTab.ADMIN && !isAdmin) return
         _selectedTab.value = tab
         _backStack.value = listOf(StoreDestination.Home)
         _activeAppId.value = null
+        _tabBackStack.update { history ->
+            if (tab == StoreTab.APPS) listOf(StoreTab.APPS)
+            else history.filterNot { it == tab } + tab
+        }
+    }
+
+    fun navigateBackFromHome(): Boolean {
+        if (_selectedTab.value == StoreTab.APPS && _selectedAppsCategory.value != null) {
+            _selectedAppsCategory.value = null
+            return true
+        }
+        val history = _tabBackStack.value
+        if (history.size > 1) {
+            val newHistory = history.dropLast(1)
+            _tabBackStack.value = newHistory
+            _selectedTab.value = newHistory.last()
+            return true
+        }
+        if (_selectedTab.value != StoreTab.APPS) {
+            _tabBackStack.value = listOf(StoreTab.APPS)
+            _selectedTab.value = StoreTab.APPS
+            return true
+        }
+        return false
     }
 
     fun openSearch() {
@@ -307,6 +359,7 @@ class StoreViewModel(
                 published = app.published,
                 priceText = app.priceText,
                 tagsText = app.tags.joinToString(", "),
+                screenshotsText = app.screenshots.joinToString("\n"),
                 whatsNew = app.whatsNew
             )
         }
@@ -348,6 +401,7 @@ class StoreViewModel(
                 published = false,
                 priceText = app.priceText,
                 tagsText = app.tags.joinToString(", "),
+                screenshotsText = app.screenshots.joinToString("\n"),
                 whatsNew = app.whatsNew
             )
         }
@@ -380,6 +434,14 @@ class StoreViewModel(
         _recentSearches.update { list ->
             (listOf(clean) + list.filterNot { it.equals(clean, ignoreCase = true) }).take(6)
         }
+    }
+
+    fun removeRecentSearch(term: String) {
+        _recentSearches.update { list -> list.filterNot { it.equals(term, ignoreCase = true) } }
+    }
+
+    fun clearRecentSearches() {
+        _recentSearches.value = emptyList()
     }
 
     fun selectAppsCategory(category: AppCategory?) {
@@ -770,6 +832,82 @@ class StoreViewModel(
                 .onFailure { _messages.tryEmit(friendlyFirestoreMessage(it)) }
             _isMutating.value = false
         }
+    }
+
+    fun toggleWishlist(app: StoreApp) {
+        val currentlySaved = wishlistState.value.any { it.appId == app.id }
+        val newState = !currentlySaved
+        if (!isSignedIn) {
+            _guestWishlist.update { list ->
+                if (newState) {
+                    listOf(
+                        WishlistEntry(
+                            id = app.id,
+                            appId = app.id,
+                            appTitle = app.title,
+                            developer = app.developer,
+                            category = app.category,
+                            iconKey = app.iconKey,
+                            iconColorHex = app.iconColorHex,
+                            iconUrl = app.iconUrl,
+                            priceText = app.priceText
+                        )
+                    ) + list.filterNot { it.appId == app.id }
+                } else {
+                    list.filterNot { it.appId == app.id }
+                }
+            }
+            _messages.tryEmit(if (newState) "${app.title} salvo na Lista de Desejos!" else "${app.title} removido da Lista de Desejos.")
+            return
+        }
+        viewModelScope.launch {
+            repository.setWishlistState(app, newState)
+                .onSuccess {
+                    _messages.tryEmit(
+                        if (newState) "${app.title} salvo na Lista de Desejos!"
+                        else "${app.title} removido da Lista de Desejos."
+                    )
+                }
+                .onFailure { _messages.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
+    fun submitAppReport(app: StoreApp, reason: String, details: String) {
+        if (!isSignedIn) {
+            _requestSignIn.tryEmit("Entre com sua conta Google para sinalizar um aplicativo.")
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.submitAppReport(app, reason, details)
+                .onSuccess { _messages.tryEmit("Sinalização enviada ao administrador. Obrigado por ajudar!") }
+                .onFailure { err -> _messages.tryEmit(err.message ?: friendlyFirestoreMessage(err)) }
+            _isMutating.value = false
+        }
+    }
+
+    fun resolveReport(reportId: String) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            repository.resolveReportAsAdmin(reportId)
+                .onSuccess { _messages.tryEmit("Denúncia marcada como resolvida.") }
+                .onFailure { _messages.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
+    fun deleteReport(reportId: String) {
+        if (!isAdmin) return
+        viewModelScope.launch {
+            repository.deleteReportAsAdmin(reportId)
+                .onSuccess { _messages.tryEmit("Denúncia removida.") }
+                .onFailure { _messages.tryEmit(friendlyFirestoreMessage(it)) }
+        }
+    }
+
+    fun updateAllApps(context: Context, appsToUpdate: List<StoreApp>) {
+        if (appsToUpdate.isEmpty()) return
+        _messages.tryEmit("Atualizando ${appsToUpdate.size} app(s)...")
+        appsToUpdate.forEach { installOrDownloadApp(context, it) }
     }
 
     fun promptSignIn(reason: String) {

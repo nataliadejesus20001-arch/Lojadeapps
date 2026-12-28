@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -79,6 +81,7 @@ import com.example.data.formatRating
 import com.example.data.formatSizeMb
 import com.example.ui.theme.StarGold
 import com.example.ui.theme.VerifiedEmerald
+import com.example.util.DownloadHelper
 
 fun iconVectorForKey(key: String): ImageVector = when (key.lowercase()) {
     "finance" -> Icons.Outlined.AccountBalanceWallet
@@ -130,9 +133,19 @@ fun AppIconBadge(
         alpha = 1f
     )
 
-    if (iconUrl.isNotBlank() && (iconUrl.startsWith("https://") || iconUrl.startsWith("http://"))) {
+    val context = LocalContext.current
+    val localImgFile = if (DownloadHelper.isLocalImageRef(iconUrl)) {
+        DownloadHelper.resolveLocalImageFile(context, iconUrl)
+    } else null
+    val imageModel: Any? = when {
+        localImgFile != null -> localImgFile
+        iconUrl.isNotBlank() && (iconUrl.startsWith("https://") || iconUrl.startsWith("http://")) -> iconUrl
+        else -> null
+    }
+
+    if (imageModel != null) {
         AsyncImage(
-            model = iconUrl,
+            model = imageModel,
             contentDescription = contentDescription,
             modifier = modifier
                 .size(size)
@@ -171,6 +184,7 @@ fun PlaySearchBar(
     isAdmin: Boolean,
     onSearchClick: () -> Unit,
     onProfileClick: () -> Unit,
+    onBackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -188,16 +202,30 @@ fun PlaySearchBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 16.dp, end = 6.dp),
+                .padding(start = if (onBackClick != null) 4.dp else 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = "Pesquisar",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(12.dp))
+            if (onBackClick != null) {
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.testTag("home_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Voltar",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = "Pesquisar",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+            }
             Text(
                 text = placeholder,
                 style = MaterialTheme.typography.bodyLarge,

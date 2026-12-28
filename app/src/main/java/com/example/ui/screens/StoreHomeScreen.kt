@@ -79,6 +79,7 @@ fun StoreHomeScreen(
     onInstallOrOpen: (StoreApp, Boolean) -> Unit,
     onSeedCatalog: () -> Unit,
     onOpenAdminPanel: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val installedIds = remember(libraryEntries) { libraryEntries.map { it.appId }.toSet() }
@@ -104,6 +105,11 @@ fun StoreHomeScreen(
                 isAdmin = isAdmin,
                 onSearchClick = onOpenSearch,
                 onProfileClick = onOpenProfile,
+                onBackClick = when {
+                    !isGamesTab && selectedCategory != null -> ({ onSelectCategoryChip(null) })
+                    isGamesTab -> onBack
+                    else -> null
+                },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
             )
         }
@@ -212,7 +218,13 @@ fun StoreHomeScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 SectionHeader(
                                     title = if (isGamesTab) "Destaques em jogos" else "Recomendados para você",
-                                    subtitle = if (selectedCategory != null) selectedCategory.label else "Curadoria Nexo Store"
+                                    subtitle = if (selectedCategory != null) selectedCategory.label else "Curadoria Nexo Store",
+                                    actionLabel = "Ver mais",
+                                    onActionClick = {
+                                        onOpenCategory(
+                                            selectedCategory ?: if (isGamesTab) AppCategory.JOGOS else AppCategory.PRODUTIVIDADE
+                                        )
+                                    }
                                 )
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 12.dp),
@@ -272,7 +284,13 @@ fun StoreHomeScreen(
                         item {
                             SectionHeader(
                                 title = if (isGamesTab) "Jogos em alta" else "Mais baixados",
-                                subtitle = "Ranking por downloads"
+                                subtitle = "Ranking por downloads",
+                                actionLabel = "Ver mais",
+                                onActionClick = {
+                                    onOpenCategory(
+                                        selectedCategory ?: if (isGamesTab) AppCategory.JOGOS else AppCategory.FERRAMENTAS
+                                    )
+                                }
                             )
                         }
                         itemsIndexed(

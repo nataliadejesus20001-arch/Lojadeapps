@@ -20,6 +20,7 @@ import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
 const val LOCAL_APK_PREFIX = "local://"
+const val LOCAL_IMG_PREFIX = "local_img://"
 
 data class ImportedApkInfo(
     val localRef: String,
@@ -357,4 +358,38 @@ object DownloadHelper {
             Result.failure(IllegalStateException("Nenhum aplicativo encontrado para abrir o link."))
         }
     }
+
+    fun getIconsDir(context: Context): File {
+        val dir = File(context.filesDir, "nexo_icons")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun isLocalImageRef(rawUrl: String): Boolean = rawUrl.trim().startsWith(LOCAL_IMG_PREFIX)
+
+    fun resolveLocalImageFile(context: Context, rawUrl: String): File? {
+        if (!isLocalImageRef(rawUrl)) return null
+        val name = rawUrl.trim().removePrefix(LOCAL_IMG_PREFIX).substringAfterLast("/").trim()
+        if (name.isBlank()) return null
+        val file = File(getIconsDir(context), name)
+        return if (file.exists() && file.length() > 0L) file else null
+    }
+
+    suspend fun importLocalIcon(context: Context, sourceUri: Uri): Result<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val fileName = "icon_${System.currentTimeMillis()}.jpg"
+                val destFile = File(getIconsDir(context), fileName)
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    FileOutputStream(destFile).use { output -> input.copyTo(output) }
+                } ?: return@withContext Result.failure(IllegalStateException("Não foi possível ler a imagem selecionada."))
+                if (destFile.length() <= 0L) {
+                    destFile.delete()
+                    return@withContext Result.failure(IllegalStateException("A imagem selecionada está vazia."))
+                }
+                Result.success("$LOCAL_IMG_PREFIX$fileName")
+            } catch (e: Exception) {
+                Result.failure(IllegalStateException("Erro ao importar imagem: ${e.message ?: "desconhecido"}"))
+            }
+        }
 }

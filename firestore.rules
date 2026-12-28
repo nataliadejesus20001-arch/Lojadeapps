@@ -71,6 +71,7 @@ service cloud.firestore {
              data.ratingAvg is number && data.ratingAvg >= 0.0 && data.ratingAvg <= 5.0 &&
              data.reviewsCount is int && data.reviewsCount >= 0 &&
              (!('tags' in data) || (data.tags is list && data.tags.size() <= 8 && (data.tags.size() == 0 || data.tags[0] is string))) &&
+             (!('screenshots' in data) || (data.screenshots is list && data.screenshots.size() <= 5 && (data.screenshots.size() == 0 || data.screenshots[0] is string))) &&
              (!('whatsNew' in data) || (data.whatsNew is string && data.whatsNew.size() <= 500)) &&
              (!('approvalStatus' in data) || isValidApprovalStatus(data.approvalStatus)) &&
              data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
@@ -121,6 +122,29 @@ service cloud.firestore {
              data.feeDescription is string && data.feeDescription.size() >= 1 && data.feeDescription.size() <= 400 &&
              data.paymentInstructions is string && data.paymentInstructions.size() >= 1 && data.paymentInstructions.size() <= 800 &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWishlistEntry(data, appId) {
+      return data.appId is string && data.appId == appId &&
+             data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 60 &&
+             data.developer is string && data.developer.size() >= 1 && data.developer.size() <= 60 &&
+             isValidCategory(data.category) &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.iconColorHex is int &&
+             (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() <= 500)) &&
+             data.priceText is string && data.priceText.size() >= 1 && data.priceText.size() <= 30 &&
+             data.addedAt is timestamp && data.addedAt <= request.time;
+    }
+
+    function isValidReport(data) {
+      return data.appId is string && data.appId.size() >= 1 && data.appId.size() <= 128 &&
+             data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 60 &&
+             data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+             (!('reporterEmail' in data) || (data.reporterEmail is string && data.reporterEmail.size() <= 120)) &&
+             data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 80 &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 600)) &&
+             data.status in ['ABERTA', 'RESOLVIDA'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
     // Public store settings (one-time lifetime developer fee & payment instructions)
@@ -185,7 +209,7 @@ service cloud.firestore {
                          'description', 'version', 'sizeMb', 'minAndroid', 'ageRating',
                          'downloadUrl', 'iconUrl', 'iconColorHex', 'iconKey', 'featured',
                          'editorChoice', 'published', 'priceText', 'downloadsCount',
-                         'ratingAvg', 'reviewsCount', 'tags', 'whatsNew', 'approvalStatus',
+                         'ratingAvg', 'reviewsCount', 'tags', 'screenshots', 'whatsNew', 'approvalStatus',
                          'createdBy', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdBy == request.auth.uid &&
@@ -210,7 +234,7 @@ service cloud.firestore {
                             'description', 'version', 'sizeMb', 'minAndroid', 'ageRating',
                             'downloadUrl', 'iconUrl', 'iconColorHex', 'iconKey', 'featured',
                             'editorChoice', 'published', 'priceText', 'downloadsCount',
-                            'ratingAvg', 'reviewsCount', 'tags', 'whatsNew', 'approvalStatus', 'updatedAt'
+                            'ratingAvg', 'reviewsCount', 'tags', 'screenshots', 'whatsNew', 'approvalStatus', 'updatedAt'
                           ])) ||
                          (isActiveDeveloper() &&
                           existing().createdBy == request.auth.uid &&
@@ -222,7 +246,7 @@ service cloud.firestore {
                             'title', 'developer', 'packageName', 'category', 'shortDescription',
                             'description', 'version', 'sizeMb', 'minAndroid', 'ageRating',
                             'downloadUrl', 'iconUrl', 'iconColorHex', 'iconKey',
-                            'priceText', 'tags', 'whatsNew', 'published', 'approvalStatus', 'updatedAt'
+                            'priceText', 'tags', 'screenshots', 'whatsNew', 'published', 'approvalStatus', 'updatedAt'
                           ])) ||
                          (existing().published == true &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['downloadsCount', 'updatedAt']) &&
@@ -306,6 +330,44 @@ service cloud.firestore {
                        isValidId(userId) &&
                        isValidId(appId) &&
                        request.auth.uid == userId;
+    }
+
+    // Per-user private wishlist (favorites)
+    match /users/{userId}/wishlist/{appId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(appId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create, update: if isSignedIn() &&
+                               isValidId(userId) &&
+                               isValidId(appId) &&
+                               request.auth.uid == userId &&
+                               incoming().keys().hasAll([
+                                 'appId', 'appTitle', 'developer', 'category',
+                                 'iconKey', 'iconColorHex', 'priceText', 'addedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'appId', 'appTitle', 'developer', 'category',
+                                 'iconKey', 'iconColorHex', 'iconUrl', 'priceText', 'addedAt'
+                               ]) &&
+                               isValidWishlistEntry(incoming(), appId);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(appId) &&
+                       request.auth.uid == userId;
+    }
+
+    // User app reports (create by signed-in user; moderation strictly by admin)
+    match /reports/{reportId} {
+      allow get, list, update, delete: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'ABERTA' &&
+                       incoming().keys().hasAll(['appId', 'appTitle', 'reporterId', 'reason', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['appId', 'appTitle', 'reporterId', 'reporterEmail', 'reason', 'details', 'status', 'createdAt']) &&
+                       isValidReport(incoming());
     }
 
     // Admin marker collection (read own doc only, never writable by clients)
