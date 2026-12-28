@@ -1,0 +1,6 @@
+{
+  "name": "Nexo Store",
+  "description": "Loja de aplicativos Android com categorias, busca, downloads, avaliações de usuários e painel administrativo para o dono da loja.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

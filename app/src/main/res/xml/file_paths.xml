@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path
+        name="nexo_apks"
+        path="Download/nexo_apks/" />
+    <external-files-path
+        name="nexo_downloads"
+        path="Download/" />
+    <cache-path
+        name="shared_apks"
+        path="apks/" />
+</paths>

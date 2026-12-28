@@ -1,0 +1,317 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'nataliadejesus20001@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveDeveloper() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/developer_accounts/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/developer_accounts/$(request.auth.uid)).data.status == 'ATIVO';
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['JOGOS', 'PRODUTIVIDADE', 'SOCIAL', 'FERRAMENTAS', 'ENTRETENIMENTO', 'FINANCAS', 'EDUCACAO', 'SAUDE', 'COMPRAS', 'MIDIA'];
+    }
+
+    function isValidAgeRating(rating) {
+      return rating in ['L', '10+', '12+', '14+', '16+', '18+'];
+    }
+
+    function isValidApprovalStatus(status) {
+      return status in ['PENDENTE', 'APROVADO', 'REJEITADO'];
+    }
+
+    function isValidApp(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.developer is string && data.developer.size() >= 1 && data.developer.size() <= 60 &&
+             data.packageName is string && data.packageName.size() >= 3 && data.packageName.size() <= 100 &&
+             isValidCategory(data.category) &&
+             data.shortDescription is string && data.shortDescription.size() >= 1 && data.shortDescription.size() <= 140 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
+             data.version is string && data.version.size() >= 1 && data.version.size() <= 30 &&
+             data.sizeMb is number && data.sizeMb >= 0.1 && data.sizeMb <= 5000.0 &&
+             data.minAndroid is string && data.minAndroid.size() >= 1 && data.minAndroid.size() <= 20 &&
+             isValidAgeRating(data.ageRating) &&
+             (!('downloadUrl' in data) || (data.downloadUrl is string && data.downloadUrl.size() <= 500)) &&
+             (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() <= 500)) &&
+             data.iconColorHex is int &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.featured is bool &&
+             data.editorChoice is bool &&
+             data.published is bool &&
+             data.priceText is string && data.priceText.size() >= 1 && data.priceText.size() <= 30 &&
+             data.downloadsCount is int && data.downloadsCount >= 0 &&
+             data.ratingAvg is number && data.ratingAvg >= 0.0 && data.ratingAvg <= 5.0 &&
+             data.reviewsCount is int && data.reviewsCount >= 0 &&
+             (!('tags' in data) || (data.tags is list && data.tags.size() <= 8 && (data.tags.size() == 0 || data.tags[0] is string))) &&
+             (!('whatsNew' in data) || (data.whatsNew is string && data.whatsNew.size() <= 500)) &&
+             (!('approvalStatus' in data) || isValidApprovalStatus(data.approvalStatus)) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReview(data, appId) {
+      return data.appId is string && data.appId == appId &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             (!('authorPhotoUrl' in data) || (data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 500)) &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() <= 1000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLibraryEntry(data, appId) {
+      return data.appId is string && data.appId == appId &&
+             data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 60 &&
+             data.developer is string && data.developer.size() >= 1 && data.developer.size() <= 60 &&
+             data.version is string && data.version.size() >= 1 && data.version.size() <= 30 &&
+             data.sizeMb is number && data.sizeMb >= 0.1 && data.sizeMb <= 5000.0 &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.iconColorHex is int &&
+             (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() <= 500)) &&
+             (!('downloadUrl' in data) || (data.downloadUrl is string && data.downloadUrl.size() <= 500)) &&
+             data.status in ['BAIXADO', 'ATUALIZACAO_DISPONIVEL', 'ABERTO'] &&
+             data.downloadedAt is timestamp && data.downloadedAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDeveloperAccount(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.studioName is string && data.studioName.size() >= 2 && data.studioName.size() <= 80 &&
+             data.contactEmail is string && data.contactEmail.size() >= 5 && data.contactEmail.size() <= 120 &&
+             data.paymentRef is string && data.paymentRef.size() >= 2 && data.paymentRef.size() <= 200 &&
+             data.feeText is string && data.feeText.size() >= 1 && data.feeText.size() <= 40 &&
+             data.status in ['AGUARDANDO_APROVACAO', 'ATIVO', 'SUSPENSO'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.developerFeeText is string && data.developerFeeText.size() >= 1 && data.developerFeeText.size() <= 40 &&
+             data.feeTitle is string && data.feeTitle.size() >= 1 && data.feeTitle.size() <= 80 &&
+             data.feeDescription is string && data.feeDescription.size() >= 1 && data.feeDescription.size() <= 400 &&
+             data.paymentInstructions is string && data.paymentInstructions.size() >= 1 && data.paymentInstructions.size() <= 800 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Public store settings (one-time lifetime developer fee & payment instructions)
+    match /settings/{settingId} {
+      allow get: if settingId == 'store';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+                               settingId == 'store' &&
+                               incoming().keys().hasAll(['developerFeeText', 'feeTitle', 'feeDescription', 'paymentInstructions', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['developerFeeText', 'feeTitle', 'feeDescription', 'paymentInstructions', 'updatedAt']) &&
+                               isValidStoreSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Developer publisher accounts (one-time lifetime fee license)
+    match /developer_accounts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'studioName', 'contactEmail', 'paymentRef', 'feeText', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studioName', 'contactEmail', 'paymentRef', 'feeText', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().status == 'AGUARDANDO_APROVACAO' &&
+                       isValidDeveloperAccount(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidDeveloperAccount(incoming(), userId) && (
+                         (isAdmin() &&
+                          incoming().userId == existing().userId &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['studioName', 'contactEmail', 'paymentRef', 'feeText', 'status', 'updatedAt'])) ||
+                         (request.auth.uid == userId &&
+                          existing().status != 'SUSPENSO' &&
+                          incoming().userId == existing().userId &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().status == 'AGUARDANDO_APROVACAO' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['studioName', 'contactEmail', 'paymentRef', 'feeText', 'status', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Store catalog (public read for published apps; writes strictly protected)
+    match /apps/{appId} {
+      allow get: if isValidId(appId) && (existing().published == true || isAdmin() || (isSignedIn() && existing().createdBy == request.auth.uid));
+      allow list: if existing().published == true || isAdmin() || (isSignedIn() && existing().createdBy == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(appId) &&
+                       incoming().keys().hasAll([
+                         'title', 'developer', 'packageName', 'category', 'shortDescription',
+                         'description', 'version', 'sizeMb', 'minAndroid', 'ageRating',
+                         'iconColorHex', 'iconKey', 'featured', 'editorChoice', 'published',
+                         'priceText', 'downloadsCount', 'ratingAvg', 'reviewsCount',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'developer', 'packageName', 'category', 'shortDescription',
+                         'description', 'version', 'sizeMb', 'minAndroid', 'ageRating',
+                         'downloadUrl', 'iconUrl', 'iconColorHex', 'iconKey', 'featured',
+                         'editorChoice', 'published', 'priceText', 'downloadsCount',
+                         'ratingAvg', 'reviewsCount', 'tags', 'whatsNew', 'approvalStatus',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isValidApp(incoming()) && (
+                         isAdmin() ||
+                         (isActiveDeveloper() &&
+                          incoming().published == false &&
+                          incoming().featured == false &&
+                          incoming().editorChoice == false &&
+                          incoming().downloadsCount == 0 &&
+                          incoming().approvalStatus == 'PENDENTE')
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(appId) &&
+                       isValidApp(incoming()) && (
+                         (isAdmin() &&
+                          incoming().createdBy == existing().createdBy &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'developer', 'packageName', 'category', 'shortDescription',
+                            'description', 'version', 'sizeMb', 'minAndroid', 'ageRating',
+                            'downloadUrl', 'iconUrl', 'iconColorHex', 'iconKey', 'featured',
+                            'editorChoice', 'published', 'priceText', 'downloadsCount',
+                            'ratingAvg', 'reviewsCount', 'tags', 'whatsNew', 'approvalStatus', 'updatedAt'
+                          ])) ||
+                         (isActiveDeveloper() &&
+                          existing().createdBy == request.auth.uid &&
+                          incoming().createdBy == existing().createdBy &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().published == false &&
+                          incoming().approvalStatus == 'PENDENTE' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'developer', 'packageName', 'category', 'shortDescription',
+                            'description', 'version', 'sizeMb', 'minAndroid', 'ageRating',
+                            'downloadUrl', 'iconUrl', 'iconColorHex', 'iconKey',
+                            'priceText', 'tags', 'whatsNew', 'published', 'approvalStatus', 'updatedAt'
+                          ])) ||
+                         (existing().published == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['downloadsCount', 'updatedAt']) &&
+                          incoming().downloadsCount == existing().downloadsCount + 1) ||
+                         (existing().published == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['ratingAvg', 'reviewsCount', 'updatedAt']) &&
+                          incoming().reviewsCount >= existing().reviewsCount - 1 &&
+                          incoming().reviewsCount <= existing().reviewsCount + 1)
+                       );
+
+      allow delete: if isAdmin() && isValidId(appId);
+
+      // App user reviews (public read; one review per authenticated user: reviewId == authorId)
+      match /reviews/{reviewId} {
+        allow get: if isValidId(appId) && isValidId(reviewId);
+        allow list: if true;
+
+        allow create: if isSignedIn() &&
+                         isValidId(appId) &&
+                         isValidId(reviewId) &&
+                         reviewId == request.auth.uid &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll(['appId', 'authorId', 'authorName', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['appId', 'authorId', 'authorName', 'authorPhotoUrl', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+                         isValidReview(incoming(), appId) &&
+                         exists(/databases/$(database)/documents/apps/$(appId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(appId) &&
+                         isValidId(reviewId) &&
+                         isValidReview(incoming(), appId) && (
+                           (request.auth.uid == reviewId &&
+                            incoming().authorId == existing().authorId &&
+                            incoming().appId == existing().appId &&
+                            incoming().createdAt == existing().createdAt &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'authorPhotoUrl', 'rating', 'comment', 'updatedAt'])) ||
+                           isAdmin()
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(appId) &&
+                         isValidId(reviewId) &&
+                         (request.auth.uid == reviewId || isAdmin());
+      }
+    }
+
+    // Per-user private library (downloaded apps history)
+    match /users/{userId}/library/{appId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(appId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(appId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'appId', 'appTitle', 'developer', 'version', 'sizeMb',
+                         'iconKey', 'iconColorHex', 'status', 'downloadedAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'appId', 'appTitle', 'developer', 'version', 'sizeMb',
+                         'iconKey', 'iconColorHex', 'iconUrl', 'downloadUrl', 'status',
+                         'downloadedAt', 'updatedAt'
+                       ]) &&
+                       isValidLibraryEntry(incoming(), appId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(appId) &&
+                       request.auth.uid == userId &&
+                       isValidLibraryEntry(incoming(), appId) &&
+                       incoming().appId == existing().appId &&
+                       incoming().downloadedAt == existing().downloadedAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'appTitle', 'developer', 'version', 'sizeMb',
+                         'iconKey', 'iconColorHex', 'iconUrl', 'downloadUrl',
+                         'status', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(appId) &&
+                       request.auth.uid == userId;
+    }
+
+    // Admin marker collection (read own doc only, never writable by clients)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

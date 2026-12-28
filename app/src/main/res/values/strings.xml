@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Nexo Store</string>
+    <string name="nav_games">Jogos</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_library">Biblioteca</string>
+    <string name="nav_admin">Admin</string>
+    <string name="search_placeholder">Pesquisar apps e jogos</string>
+    <string name="sign_in_google">Entrar com Google</string>
+    <string name="sign_out">Sair da conta</string>
+    <string name="install">Instalar</string>
+    <string name="open_app">Abrir</string>
+    <string name="update_app">Atualizar</string>
+    <string name="downloading">Baixando...</string>
+    <string name="about_this_app">Sobre este app</string>
+    <string name="whats_new">Novidades</string>
+    <string name="ratings_and_reviews">Classificações e avaliações</string>
+    <string name="rate_this_app">Avalie este app</string>
+    <string name="write_review">Escrever uma avaliação</string>
+    <string name="edit_review">Editar sua avaliação</string>
+    <string name="admin_panel_title">Painel do Administrador</string>
+    <string name="add_app">Novo app</string>
+    <string name="seed_catalog">Carregar catálogo inicial</string>
+    <string name="empty_search_title">Nenhum resultado encontrado</string>
+    <string name="empty_search_subtitle">Tente buscar por outro nome, desenvolvedor ou categoria.</string>
+    <string name="empty_library_title">Sua biblioteca está vazia</string>
+    <string name="empty_library_subtitle">Baixe aplicativos na loja para acompanhá-los aqui.</string>
+</resources>

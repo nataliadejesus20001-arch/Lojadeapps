@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "StoreApp": {
+      "title": "StoreApp",
+      "description": "Aplicativo ou jogo publicado no catálogo da loja Nexo Store.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "developer": { "type": "string" },
+        "packageName": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["JOGOS", "PRODUTIVIDADE", "SOCIAL", "FERRAMENTAS", "ENTRETENIMENTO", "FINANCAS", "EDUCACAO", "SAUDE", "COMPRAS", "MIDIA"]
+        },
+        "shortDescription": { "type": "string" },
+        "description": { "type": "string" },
+        "version": { "type": "string" },
+        "sizeMb": { "type": "number" },
+        "minAndroid": { "type": "string" },
+        "ageRating": { "type": "string", "enum": ["L", "10+", "12+", "14+", "16+", "18+"] },
+        "downloadUrl": { "type": "string" },
+        "iconUrl": { "type": "string" },
+        "iconColorHex": { "type": "integer" },
+        "iconKey": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "editorChoice": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "priceText": { "type": "string" },
+        "downloadsCount": { "type": "integer" },
+        "ratingAvg": { "type": "number" },
+        "reviewsCount": { "type": "integer" },
+        "tags": { "type": "array" },
+        "whatsNew": { "type": "string" },
+        "approvalStatus": { "type": "string", "enum": ["PENDENTE", "APROVADO", "REJEITADO"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "developer", "packageName", "category", "shortDescription",
+        "description", "version", "sizeMb", "minAndroid", "ageRating",
+        "iconColorHex", "iconKey", "featured", "editorChoice", "published",
+        "priceText", "downloadsCount", "ratingAvg", "reviewsCount",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Configuração da taxa única vitalícia de publicação e instruções de pagamento.",
+      "type": "object",
+      "properties": {
+        "developerFeeText": { "type": "string" },
+        "feeTitle": { "type": "string" },
+        "feeDescription": { "type": "string" },
+        "paymentInstructions": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["developerFeeText", "feeTitle", "feeDescription", "paymentInstructions", "updatedAt"]
+    },
+    "DeveloperAccount": {
+      "title": "DeveloperAccount",
+      "description": "Conta de desenvolvedor para publicação vitalícia de aplicativos.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studioName": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "paymentRef": { "type": "string" },
+        "feeText": { "type": "string" },
+        "status": { "type": "string", "enum": ["AGUARDANDO_APROVACAO", "ATIVO", "SUSPENSO"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studioName", "contactEmail", "paymentRef", "feeText", "status", "createdAt", "updatedAt"]
+    },
+    "AppReview": {
+      "title": "AppReview",
+      "description": "Avaliação de usuário para um aplicativo do catálogo.",
+      "type": "object",
+      "properties": {
+        "appId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appId", "authorId", "authorName", "rating", "comment", "createdAt", "updatedAt"]
+    },
+    "LibraryEntry": {
+      "title": "LibraryEntry",
+      "description": "Registro privado de aplicativo baixado na biblioteca do usuário.",
+      "type": "object",
+      "properties": {
+        "appId": { "type": "string" },
+        "appTitle": { "type": "string" },
+        "developer": { "type": "string" },
+        "version": { "type": "string" },
+        "sizeMb": { "type": "number" },
+        "iconKey": { "type": "string" },
+        "iconColorHex": { "type": "integer" },
+        "iconUrl": { "type": "string" },
+        "downloadUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["BAIXADO", "ATUALIZACAO_DISPONIVEL", "ABERTO"] },
+        "downloadedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "appId", "appTitle", "developer", "version", "sizeMb",
+        "iconKey", "iconColorHex", "status", "downloadedAt", "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marcador de privilégio administrativo.",
+      "type": "object",
+      "properties": {
+        "grantedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Configuração pública da taxa única vitalícia e instruções de pagamento."
+    },
+    "/developer_accounts/{userId}": {
+      "schema": { "$ref": "#/entities/DeveloperAccount" },
+      "description": "Solicitações e licenças vitalícias de desenvolvedores."
+    },
+    "/apps/{appId}": {
+      "schema": { "$ref": "#/entities/StoreApp" },
+      "description": "Catálogo principal de aplicativos gerenciado pelo administrador e desenvolvedores ativos."
+    },
+    "/apps/{appId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/AppReview" },
+      "description": "Avaliações públicas dos usuários por aplicativo."
+    },
+    "/users/{userId}/library/{appId}": {
+      "schema": { "$ref": "#/entities/LibraryEntry" },
+      "description": "Biblioteca privada de downloads de cada usuário."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Documentos de permissão administrativa somente leitura."
+    }
+  }
+}
